@@ -28,6 +28,7 @@ enum SettingsAdvancedAboutContent {
         }
 
         static let description = "Play and review local videos, images, and GIFs."
+        /// Shown only when the bundle has no build number.
         static let displayedBuild = "--"
         static let githubTitle = "View on GitHub"
         static let issuesTitle = "Report an Issue"

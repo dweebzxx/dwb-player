@@ -104,7 +104,10 @@ final class RailDropdownMenu: NSObject, NSWindowDelegate {
         // DS menu offset 4, edge-aligned, above the bottom rail; clamp to the screen.
         let x = min(max(anchorRect.minX, visible.minX), visible.maxX - size.width)
         let y = min(max(anchorRect.maxY + 4, visible.minY), visible.maxY - size.height)
-        panel.setFrameOrigin(NSPoint(x: x - Metrics.shadowMargin, y: y - Metrics.shadowMargin))
+        // Set the whole frame here: a borderless panel made with a zero content rect stays 0 x 0
+        // after setContentSize, so the menu was open but invisible.
+        let margin = Metrics.shadowMargin
+        panel.setFrame(NSRect(x: x - margin, y: y - margin, width: size.width + margin * 2, height: size.height + margin * 2), display: false)
         isOpen = true
         owner.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)

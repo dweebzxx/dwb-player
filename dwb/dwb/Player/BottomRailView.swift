@@ -430,7 +430,8 @@ final class BottomRailView: NSView {
         input.showVolume = SettingsWindowController.isBottomRailShowVolumeEnabled()
         input.canRename = controller?.canRenameCurrentMedia == true
         input.canShuffle = (controller?.playbackSet.count ?? 0) > 1
-        input.shuffleOn = (controller?.isShuffleOn ?? false) || (controller?.isEndlessShuffleOn ?? false)
+        input.shuffleOn = controller?.isShuffleOn ?? false
+        input.endlessShuffleOn = controller?.isEndlessShuffleOn ?? false
         input.repeatOn = controller?.isRepeatOne ?? false
         input.hasItem = controller?.currentMediaURL != nil
         input.bookmarked = controller?.isCurrentItemBookmarked ?? false

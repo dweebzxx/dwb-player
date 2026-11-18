@@ -932,11 +932,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private func buildAboutSection() -> NSView {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        // The bundle's build number; "--" only when the bundle has none.
+        let build = (info?["CFBundleVersion"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? SettingsAdvancedAboutContent.About.displayedBuild
 
         // No page header: About carries its own identity block (design system 9.5).
         let about = AboutPageView(
             version: version,
-            build: SettingsAdvancedAboutContent.About.displayedBuild,
+            build: build,
             description: SettingsAdvancedAboutContent.About.description,
             facts: SettingsAdvancedAboutContent.About.facts(
                 info: info ?? [:], vlcBackendVersion: Self.vlcBackendVersionText()

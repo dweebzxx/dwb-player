@@ -76,15 +76,77 @@ final class RailOverflowModelTests: XCTestCase {
         XCTAssertEqual(RailOverflowModel(value).items.map(\.action), [.customPrefixSecondary, .bookmark, .settings])
     }
 
-    func testNonPrefixPreferencesKeepHiddenButtonOverflowRules() {
-        var value = input()
+    private func turnedOff(_ action: RailOverflowModel.Action, width: CGFloat) -> RailOverflowModel.Input {
+        var value = input(width: width)
+        switch action {
+        case .shuffle:  value.showShuffle = false
+        case .replay:   value.showRepeat = false
+        case .bookmark: value.showBookmark = false
+        default:        break
+        }
+        return value
+    }
+
+    func testButtonTurnedOffAtWideWidthSelectsSettingsWithNoItems() {
+        for action: RailOverflowModel.Action in [.shuffle, .replay, .bookmark] {
+            let model = RailOverflowModel(turnedOff(action, width: 800))
+            XCTAssertEqual(model.utility, .settings, "\(action)")
+            XCTAssertTrue(model.items.isEmpty, "\(action)")
+        }
+    }
+
+    func testButtonTurnedOffAtNarrowWidthIsAbsentFromItems() {
+        for action: RailOverflowModel.Action in [.shuffle, .replay, .bookmark] {
+            let model = RailOverflowModel(turnedOff(action, width: 330))
+            XCTAssertEqual(model.utility, .more, "\(action)")
+            XCTAssertFalse(model.items.map(\.action).contains(action), "\(action)")
+            XCTAssertEqual(model.items.last?.action, .settings, "\(action)")
+        }
+    }
+
+    func testButtonTurnedOnAndHiddenByWidthIsPresentInItems() {
+        let cases: [(RailOverflowModel.Action, CGFloat)] = [(.shuffle, 429.99), (.replay, 389.99), (.bookmark, 559.99)]
+        for (action, width) in cases {
+            let model = RailOverflowModel(input(width: width))
+            XCTAssertEqual(model.utility, .more, "\(action)")
+            XCTAssertTrue(model.items.map(\.action).contains(action), "\(action)")
+        }
+    }
+
+    func testAllThreeOffAndPrefixesOffAtNarrowestWidthAbove330SelectsSettings() {
+        var value = input(width: 330)
         value.showShuffle = false
         value.showRepeat = false
         value.showBookmark = false
+        value.showPrefixes = false
+        let model = RailOverflowModel(value)
+        XCTAssertEqual(model.utility, .settings)
+        XCTAssertTrue(model.items.isEmpty)
+    }
+
+    func testEndlessShuffleIsNamedAndCheckedInTheMenu() {
+        var value = input(width: 420)
+        value.shuffleOn = true
+        let plain = RailOverflowModel(value).items.first(where: { $0.action == .shuffle })
+        XCTAssertEqual(plain?.title, "Shuffle")
+        XCTAssertEqual(plain?.isOn, true)
+        value.shuffleOn = false
+        value.endlessShuffleOn = true
+        let endless = RailOverflowModel(value).items.first(where: { $0.action == .shuffle })
+        XCTAssertEqual(endless?.title, "Endless Shuffle")
+        XCTAssertEqual(endless?.isOn, true)
+        value.endlessShuffleOn = false
+        let off = RailOverflowModel(value).items.first(where: { $0.action == .shuffle })
+        XCTAssertEqual(off?.title, "Shuffle")
+        XCTAssertEqual(off?.isOn, false)
+    }
+
+    func testVolumePreferenceNeverAddsOverflowAction() {
+        var value = input()
         value.showVolume = false
         let model = RailOverflowModel(value)
-        XCTAssertEqual(model.utility, .more)
-        XCTAssertEqual(model.items.map(\.action), [.shuffle, .replay, .bookmark, .settings])
+        XCTAssertEqual(model.utility, .settings)
+        XCTAssertTrue(model.items.isEmpty)
     }
 
     func testThresholdsImmediatelyBelowAndAtRetainCompression() {

@@ -67,6 +67,8 @@ enum DWBMetrics {
     static let renameSheetWidth: CGFloat = 400, batchSheetWidth: CGFloat = 420, sheetFieldHeight: CGFloat = 24
     static let statusHUDMinHeight: CGFloat = 44, hudBottomOffset: CGFloat = 132
     static let paneChip: CGFloat = 22, paneChipGap: CGFloat = 4, paneSpinner: CGFloat = 28
+    /// Player window minimum frame width: one third of a 1280 pt wide screen fits a window.
+    static let playerWindowMinWidth: CGFloat = 400
     static let skimStripHeight: CGFloat = 54, skimWindowMinWidth: CGFloat = 980, skimRestoreHandle = NSSize(width: 30, height: 20)
     static let prefixSwatch: CGFloat = 8, aboutIcon: CGFloat = 96, aboutTitle: CGFloat = 26
     // Queue panel (active look, 2026-11-11) — tokens-and-specs §10. Colors come from DWBColor / DWBTheme; no new color tokens.

@@ -417,6 +417,10 @@ final class TransportControlsView: NSView {
             if !railAutohideStarted {
                 railAutohideController.start(visible: true)
                 railAutohideStarted = true
+                // The controller starts visible, so it never calls the handler for the first
+                // reveal. Without this the rail stays "not accessible" until it hides once,
+                // and the More menu cannot open while media is paused or absent.
+                bottomRail.setAccessibilityVisible(true)
             }
         }
         needsLayout = true

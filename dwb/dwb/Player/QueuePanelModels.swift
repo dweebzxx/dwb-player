@@ -296,6 +296,7 @@ struct RailOverflowModel: Equatable {
         var canRename = false
         var canShuffle = false
         var shuffleOn = false
+        var endlessShuffleOn = false
         var repeatOn = false
         var hasItem = false
         var bookmarked = false
@@ -333,10 +334,11 @@ struct RailOverflowModel: Equatable {
                                             prefixButtonsEnabled: input.showPrefixes, buttonIsHidden: secondaryHidden) {
             actions.append(Item(action: .customPrefixSecondary, title: RailPrefixButtons.label(forPrefix: input.secondary), isOn: false, isEnabled: input.canRename))
         }
-        // Unlike prefixes, these actions remain eligible when their preference is off.
-        if shuffleHidden { actions.append(Item(action: .shuffle, title: "Shuffle", isOn: input.shuffleOn, isEnabled: input.canShuffle)) }
-        if repeatHidden { actions.append(Item(action: .replay, title: "Repeat one", isOn: input.repeatOn, isEnabled: true)) }
-        if bookmarkHidden { actions.append(Item(action: .bookmark, title: "Bookmark", isOn: input.bookmarked, isEnabled: input.hasItem)) }
+        // Like prefixes, a button turned off in Settings is never an overflow action. Only a
+        // turned-on button that the width hides goes into the menu.
+        if input.showShuffle && shuffleHidden { actions.append(Item(action: .shuffle, title: input.endlessShuffleOn ? "Endless Shuffle" : "Shuffle", isOn: input.shuffleOn || input.endlessShuffleOn, isEnabled: input.canShuffle)) }
+        if input.showRepeat && repeatHidden { actions.append(Item(action: .replay, title: "Repeat one", isOn: input.repeatOn, isEnabled: true)) }
+        if input.showBookmark && bookmarkHidden { actions.append(Item(action: .bookmark, title: "Bookmark", isOn: input.bookmarked, isEnabled: input.hasItem)) }
         utility = input.width < 330 ? .hidden : actions.isEmpty ? .settings : .more
         items = utility == .more ? actions + [Item(action: .settings, title: "Settings", isOn: false, isEnabled: true)] : []
     }

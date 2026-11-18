@@ -8,6 +8,11 @@ final class DWBThemeTests: XCTestCase {
         XCTAssertEqual(DWBTheme.player.accentText, DWBColor.periOnDark)
     }
 
+    func testPlayerWindowMinimumWidthFitsOneThirdOfA1280PointScreen() {
+        XCTAssertEqual(DWBMetrics.playerWindowMinWidth, 400)
+        XCTAssertLessThanOrEqual(DWBMetrics.playerWindowMinWidth, 1280.0 / 3.0)
+    }
+
     func testTextAndFillContrastMeetDesignSystemThresholds() {
         let textStops = [DWBColor.tealOnDark, DWBColor.periOnDark, DWBColor.orangeOnDark, DWBColor.successText, DWBColor.cautionText, DWBColor.errorText]
         for text in textStops {

@@ -578,7 +578,7 @@ class PlayerWindowController: NSWindowController {
                            backing: .buffered,
                            defer: false)
         win.title = Self.defaultWindowTitle
-        win.minSize = NSSize(width: 480, height: 180 + transportHeight)
+        win.minSize = NSSize(width: DWBMetrics.playerWindowMinWidth, height: 180 + transportHeight)
         win.center()
         win.isReleasedWhenClosed = false
         win.isRestorable = false   // restorable state not implemented; suppresses className=(null) warning
