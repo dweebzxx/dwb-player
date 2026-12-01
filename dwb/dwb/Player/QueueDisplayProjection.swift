@@ -163,6 +163,54 @@ enum QueueDisplayProjection {
     }
 }
 
+/// What opening the Queue Page does to the list, and what then happens to the selection it made.
+///
+/// Takes plain values. The window controller says whether there is a current item; the Queue Page
+/// applies the outcomes.
+enum QueueOpenRule {
+
+    enum Outcome: Equatable {
+        /// Leave the scroll position and the selection as they are.
+        case doNothing
+        /// Put `scrollRow` at the top of the list and make `selectRow` the only selected row.
+        case reveal(scrollRow: Int, selectRow: Int)
+    }
+
+    /// What a reload of the open list does with the selection that opening the queue made.
+    enum OpenSelectionOutcome: Equatable {
+        /// The same item is current: select its row again.
+        case keep
+        /// A different item is current: remove the selection.
+        case clear
+        /// The selection changed since, so it is the user's: do not touch it.
+        case leaveToUser
+    }
+
+    /// The current item is the one that is loaded and playing, or loaded and paused.
+    static func hasCurrentItem(currentDisplayIndex: Int,
+                               isImageOnScreen: Bool,
+                               isVideoPlaying: Bool,
+                               isVideoPausedOrBuffering: Bool) -> Bool {
+        currentDisplayIndex >= 0 && (isImageOnScreen || isVideoPlaying || isVideoPausedOrBuffering)
+    }
+
+    /// - Parameters:
+    ///   - hasCurrentItem: whether an item is loaded and playing or paused.
+    ///   - currentItemRow: the current item's visible row; nil when search or the bookmark filter hides it.
+    ///   - hasTitleRowAbove: whether a section title row is directly above that row.
+    static func outcome(hasCurrentItem: Bool, currentItemRow: Int?, hasTitleRowAbove: Bool) -> Outcome {
+        guard hasCurrentItem, let row = currentItemRow else { return .doNothing }
+        return .reveal(scrollRow: hasTitleRowAbove ? max(0, row - 1) : row, selectRow: row)
+    }
+
+    static func openSelectionOutcome(isSelectionUnchanged: Bool,
+                                     openedURL: URL,
+                                     currentURL: URL?) -> OpenSelectionOutcome {
+        guard isSelectionUnchanged else { return .leaveToUser }
+        return openedURL == currentURL ? .keep : .clear
+    }
+}
+
 /// Pure policy helper for the Queue Page "Play Next" pending chain.
 ///
 /// Implements FIFO pending chain semantics anchored after the currently playing media item.

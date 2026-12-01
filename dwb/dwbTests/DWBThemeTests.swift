@@ -60,6 +60,60 @@ final class DWBThemeTests: XCTestCase {
         return (max(firstLuminance, secondLuminance) + 0.05) / (min(firstLuminance, secondLuminance) + 0.05)
     }
 
+    // MARK: - Fullscreen queue card (§10.9)
+
+    func testQueueCardWidthIsThirtyPercentClampedAndNeverWiderThanTheScreenMinus32() {
+        XCTAssertEqual(DWBMetrics.queueCardWidth(contentWidth: 1200), 360, accuracy: 0.0001)   // minimum
+        XCTAssertEqual(DWBMetrics.queueCardWidth(contentWidth: 1300), 390, accuracy: 0.0001)   // 30%
+        XCTAssertEqual(DWBMetrics.queueCardWidth(contentWidth: 1728), 440, accuracy: 0.0001)   // maximum
+        XCTAssertEqual(DWBMetrics.queueCardWidth(contentWidth: 380), 348, accuracy: 0.0001)    // screen minus 32
+    }
+
+    func testQueueCardFrameSitsTopRightAndEndsTwelveAboveTheRail() {
+        let bounds = NSRect(x: 0, y: 0, width: 1728, height: 1117)
+        let frame = DWBMetrics.queueCardFrame(in: bounds)
+        XCTAssertEqual(frame.width, 440, accuracy: 0.0001)
+        XCTAssertEqual(bounds.maxX - frame.maxX, 16, accuracy: 0.0001)                            // right edge 16 in
+        XCTAssertEqual(bounds.maxY - frame.maxY, 16, accuracy: 0.0001)                            // top 16 below the top
+        XCTAssertEqual(frame.minY, DWBMetrics.railHeight + 12, accuracy: 0.0001)                  // bottom = rail + 12
+        XCTAssertEqual(frame.height, 1117 - 16 - 80, accuracy: 0.0001)
+    }
+
+    func testQueueCardFrameFollowsTheSafeContentAreaBelowACameraHousing() {
+        // A notched display: the safe area starts below the housing, so the card's top does too.
+        let safe = NSRect(x: 0, y: 0, width: 1728, height: 1117 - 32)
+        let frame = DWBMetrics.queueCardFrame(in: safe)
+        XCTAssertEqual(safe.maxY - frame.maxY, 16, accuracy: 0.0001)
+        XCTAssertEqual(frame.minY, 80, accuracy: 0.0001)
+    }
+
+    func testQueueCardFrameNeverGoesNegativeInAShortArea() {
+        let frame = DWBMetrics.queueCardFrame(in: NSRect(x: 0, y: 0, width: 1200, height: 90))
+        XCTAssertEqual(frame.height, 0, accuracy: 0.0001)
+    }
+
+    func testQueueCardOpenStageIsFullHeightAndEndsOneInsetLeftOfTheCard() {
+        let bounds = NSRect(x: 0, y: 0, width: 1728, height: 1117)
+        let card = DWBMetrics.queueCardFrame(in: bounds)
+        let stage = DWBMetrics.queueCardOpenStage(in: bounds)
+        XCTAssertEqual(stage.minX, 0, accuracy: 0.0001)
+        XCTAssertEqual(stage.minY, bounds.minY, accuracy: 0.0001)
+        XCTAssertEqual(stage.height, bounds.height, accuracy: 0.0001)                             // full height
+        XCTAssertEqual(card.minX - stage.maxX, 16, accuracy: 0.0001)                              // ends 16 left of the card
+        XCTAssertEqual(stage.width, 1728 - 16 - 440 - 16, accuracy: 0.0001)
+    }
+
+    func testQueueCardSurfaceAndMotionValuesMatchTheDesignSystem() {
+        XCTAssertEqual(DWBMetrics.queueCardRadius, 10)
+        XCTAssertEqual(DWBMetrics.queueCardEdge, 1)
+        XCTAssertEqual(DWBMetrics.queueCardShadowAlpha, 0.5)
+        XCTAssertEqual(DWBMetrics.queueCardShadowBlur, 32)
+        XCTAssertEqual(DWBMetrics.queueCardShadowOffsetY, 12)
+        XCTAssertEqual(DWBMotion.queueCard, 0.18, accuracy: 0.0001)
+        XCTAssertEqual(DWBMotion.duration(DWBMotion.queueCard, reduceMotion: true), 0)
+        XCTAssertEqual(DWBMotion.duration(DWBMotion.queueCard, reduceMotion: false), 0.18, accuracy: 0.0001)
+    }
+
     private func relativeLuminance(_ color: NSColor) -> CGFloat {
         guard let rgb = color.usingColorSpace(.sRGB) else {
             XCTFail("Expected an sRGB color")

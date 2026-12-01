@@ -226,6 +226,13 @@ final class TitleOverlayView: OverlayPanelView {
         needsLayout = true
     }
 
+    /// Re-fits the title that is up to a new available width (the fullscreen queue card narrows the stage).
+    func updateAvailableWidth(_ width: CGFloat) {
+        let title = label.attributedStringValue.string
+        guard width != videoWidth, !title.isEmpty else { return }
+        configure(title: title, videoWidth: width)
+    }
+
     var preferredHeight: CGFloat { TitleOverlayMetrics.height(videoWidth: videoWidth) }
 
     var preferredWidth: CGFloat {

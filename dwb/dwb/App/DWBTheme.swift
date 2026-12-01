@@ -116,6 +116,32 @@ enum DWBMetrics {
     // No search results / no bookmarks: glyph circle column.
     static let queueEmptyCircle: CGFloat = 44, queueEmptyGlyph: CGFloat = 18, queueEmptyGap: CGFloat = 13, queueEmptyPadding: CGFloat = 15, queueEmptyButtonRadius: CGFloat = 5
     static let queueSortMenuWidth: CGFloat = 190, queueRowMenuWidth: CGFloat = 200, queueSortMenuOffset: CGFloat = 4
+    // Fullscreen queue card (2026-11-23) — tokens-and-specs §10.9. The same queue panel content, floated over the
+    // fullscreen video. Same rule in all three apps. Colors: no new tokens (surface / canvas inside, DWBColor.border edge,
+    // borderStrong under Increase Contrast). No resize divider; the card does not read or write the side panel's custom width.
+    static let queueCardInset: CGFloat = 16          // trailing and top (top of the safe content area)
+    static let queueCardRailGap: CGFloat = 12        // bottom edge sits railHeight + this above the screen bottom, rail shown or hidden
+    static let queueCardWidthFraction: CGFloat = 0.30, queueCardMinWidth: CGFloat = 360, queueCardMaxWidth: CGFloat = 440
+    static let queueCardRadius: CGFloat = 10 /* = radiusCard */, queueCardEdge: CGFloat = 1
+    /// Shadow = the popover shadow: black 0.50, blur 32, 12 down (AppKit layer: shadowOffset (0, -12), shadowRadius 16).
+    static let queueCardShadowAlpha: CGFloat = 0.5, queueCardShadowBlur: CGFloat = 32, queueCardShadowOffsetY: CGFloat = 12
+    /// Card width for a fullscreen content width (§10.9): 30% clamped to 360–440, never wider than the content minus both insets.
+    static func queueCardWidth(contentWidth: CGFloat) -> CGFloat {
+        min(contentWidth - 2 * queueCardInset, min(queueCardMaxWidth, max(queueCardMinWidth, contentWidth * queueCardWidthFraction)))
+    }
+    /// Card frame in a fullscreen content view (AppKit, origin bottom-left). `bounds` = the safe content area.
+    static func queueCardFrame(in bounds: NSRect) -> NSRect {
+        let w = queueCardWidth(contentWidth: bounds.width)
+        let y = bounds.minY + railHeight + queueCardRailGap
+        return NSRect(x: bounds.maxX - queueCardInset - w, y: y, width: w, height: max(0, bounds.maxY - queueCardInset - y))
+    }
+    /// The open stage while the card shows: the full-height area left of the card and one inset gap. Stage overlays
+    /// (title overlay, failure message, undo toast, volume / audio sync / status HUDs, recovery card, drop zone) center in
+    /// and cap their width to this rect instead of the full screen. The video and grid panes keep the full screen.
+    static func queueCardOpenStage(in bounds: NSRect) -> NSRect {
+        let card = queueCardFrame(in: bounds)
+        return NSRect(x: bounds.minX, y: bounds.minY, width: max(0, card.minX - queueCardInset - bounds.minX), height: bounds.height)
+    }
 }
 
 enum DWBRailIcon {
@@ -130,6 +156,8 @@ enum DWBRailIcon {
 
 enum DWBMotion {
     static let hover: TimeInterval = 0.12, fade: TimeInterval = 0.18, rail: TimeInterval = 0.25
+    /// Fullscreen queue card open / close (§10.9): an opacity fade only (no slide), ease-out. 0 under Reduce Motion.
+    static let queueCard: TimeInterval = 0.18
     static let volumeHold: TimeInterval = 1.25, scaleHUDHold: TimeInterval = 1.25, windowLimitHold: TimeInterval = 2.5, audioPulse: TimeInterval = 1.6, syncHold: TimeInterval = 1.8, failureHold: TimeInterval = 3.0, locatorHold: TimeInterval = 2.0
     static func duration(_ d: TimeInterval, reduceMotion: Bool) -> TimeInterval { reduceMotion ? 0 : d }
 }

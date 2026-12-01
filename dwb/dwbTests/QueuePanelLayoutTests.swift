@@ -724,4 +724,27 @@ final class QueuePanelLayoutTests: XCTestCase {
         // A query with the bookmark filter on still reads as a search with no results.
         XCTAssertEqual(QueueFilteredEmptyState.make(query: "xyz", bookmarkFilterEnabled: true), .noMatches)
     }
+
+    // MARK: - Fullscreen queue card (§10.9)
+
+    func testPresentationIsHiddenSidePanelOrCardFromOneOpenState() {
+        XCTAssertEqual(QueuePanelPresentation.resolve(isOpen: false, isStableFullscreen: false), .hidden)
+        XCTAssertEqual(QueuePanelPresentation.resolve(isOpen: false, isStableFullscreen: true), .hidden)
+        XCTAssertEqual(QueuePanelPresentation.resolve(isOpen: true, isStableFullscreen: false), .sidePanel)
+        XCTAssertEqual(QueuePanelPresentation.resolve(isOpen: true, isStableFullscreen: true), .card)
+    }
+
+    func testCardUsesTheSamePanelWidthCompactRuleAsTheSidePanel() {
+        // Screens narrower than 1300 give a card below 390, which is compact.
+        XCTAssertTrue(QueuePanelLayout.isCompact(panelWidth: DWBMetrics.queueCardWidth(contentWidth: 1200)))
+        XCTAssertFalse(QueuePanelLayout.isCompact(panelWidth: DWBMetrics.queueCardWidth(contentWidth: 1300)))
+    }
+
+    func testSearchEscClearsTextFirstOnlyInTheCardAndOnlyWithText() {
+        XCTAssertTrue(QueueSearchEscapeRule.clearsSearchFirst(isCardPresentation: true, searchText: "ab"))
+        XCTAssertFalse(QueueSearchEscapeRule.clearsSearchFirst(isCardPresentation: true, searchText: ""))
+        // Windowed: Esc is left to the responder chain exactly as before.
+        XCTAssertFalse(QueueSearchEscapeRule.clearsSearchFirst(isCardPresentation: false, searchText: "ab"))
+        XCTAssertFalse(QueueSearchEscapeRule.clearsSearchFirst(isCardPresentation: false, searchText: ""))
+    }
 }

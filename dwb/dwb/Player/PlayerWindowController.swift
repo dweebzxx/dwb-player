@@ -457,6 +457,15 @@ class PlayerWindowController: NSWindowController {
     /// Grab zone on the edge between the video area and the Queue Page (windowed only).
     private let queuePanelResizeHandle = QueuePanelResizeHandleView(frame: .zero)
 
+    // Fullscreen queue card (§10.9): the same Queue Page, placed over the video instead of beside it.
+    /// Casts the card's shadow; the Queue Page clips to the card's radius and cannot.
+    private let queueCardShadowView = QueueCardShadowView(frame: .zero)
+    /// True while the card is shown or fading in; false when it is closed, fading out, or not in fullscreen.
+    /// The stage overlays read it: they use the open stage while it is true.
+    private var isQueueCardShown = false
+    private var isQueueCardFadeRunning = false
+    private var queueCardFadeGeneration = 0
+
     /// Duration strings keyed by URL, populated lazily via AVFoundation.
     /// Set to "–:––" as a placeholder before the async fetch to prevent re-fetching.
     private var durationCache: [URL: String] = [:]
@@ -612,7 +621,6 @@ class PlayerWindowController: NSWindowController {
         queuePage.delegate = self
         queuePage.isHidden = true
         queuePage.isUndoAvailable = markerRenameUndoState.canUndo
-        cv.addSubview(queuePage)
 
         // Resize grab zone on the shared edge, directly above the Queue Page.
         queuePanelResizeHandle.isHidden = true
@@ -631,7 +639,8 @@ class PlayerWindowController: NSWindowController {
         queuePanelResizeHandle.currentWidthProvider = { [weak self] in
             self?.queuePage.frame.width ?? 0
         }
-        cv.addSubview(queuePanelResizeHandle, positioned: .above, relativeTo: queuePage)
+        // The Queue Page, its card shadow and its resize grab zone are added after the stage overlays below,
+        // so the fullscreen card stacks above them (§10.9).
 
         // Undo toast and failure message sit above the rail and HUDs.
         undoToastView.onUndo = { [weak self] in
@@ -656,6 +665,12 @@ class PlayerWindowController: NSWindowController {
 
         // Drop zone covers the video area while a valid drag is over it.
         cv.addSubview(dropZoneOverlay)
+
+        // Stacking, bottom to top (§10.9): video · stage overlays · rail · queue card · menus and sheets.
+        // The card shadow sits directly under the Queue Page; the resize grab zone directly above it.
+        cv.addSubview(queueCardShadowView)
+        cv.addSubview(queuePage)
+        cv.addSubview(queuePanelResizeHandle, positioned: .above, relativeTo: queuePage)
 
         // Settings target outline sits above everything and passes all mouse events through.
         settingsTargetOutline.frame = cv.bounds
@@ -749,6 +764,7 @@ class PlayerWindowController: NSWindowController {
         guard UserDefaults.standard.bool(forKey: SettingsWindowController.queuePanelOpenAtLaunchKey) else { return }
         isQueuePageOpen = true
         layoutPlayerViews()
+        applyQueueOpenRule()
     }
 
     // MARK: - Player construction
@@ -1154,7 +1170,7 @@ class PlayerWindowController: NSWindowController {
 
         if mode == .fullscreen {
             // Stable fullscreen: full-bleed video with cinematic overlay controls.
-            queuePage.isHidden = true
+            // The queue, when open, floats over the video as the card (§10.9); the video does not move.
             queuePanelResizeHandle.isHidden = true
 
             videoSurface.frame = b
@@ -1167,10 +1183,13 @@ class PlayerWindowController: NSWindowController {
                 transport.setFullscreenStyle(true)
             }
 
+            layoutQueueCard(in: cv)
+
         } else {
             // Windowed baseline — covers both .windowed and .exitingFullscreenSettling.
             // Geometry is derived ONLY from current contentView bounds; no cached
             // fullscreen frames, no screen bounds, no prior transport frames.
+            leaveQueueCardLayout()
             let queueW: CGFloat = isQueuePageOpen
                 ? QueuePanelWidthPolicy.width(contentWidth: b.width, customFraction: queuePanelWidthFraction)
                 : 0
@@ -1203,13 +1222,15 @@ class PlayerWindowController: NSWindowController {
             }
         }
 
-        // Volume HUD: centered directly above the unified rail's scrubber.
+        // Volume HUD: centered directly above the unified rail's scrubber. While the fullscreen queue card
+        // shows, it centers in the open stage left of the card instead (§10.9).
+        let stage = stageFrame(default: transport.frame)
         let barW = VolumeBarView.preferredSize.width
         let barH = VolumeBarView.preferredSize.height
-        let centeredBarX = transport.frame.midX - barW / 2
+        let centeredBarX = stage.midX - barW / 2
         let barX = min(
-            max(transport.frame.minX, centeredBarX),
-            max(transport.frame.minX, transport.frame.maxX - barW)
+            max(stage.minX, centeredBarX),
+            max(stage.minX, stage.maxX - barW)
         )
         // The HUD stack starts above the undo toast, which sits just above the rail.
         let railTop = transport.frame.minY + transport.unifiedBottomRailHeight
@@ -1221,16 +1242,16 @@ class PlayerWindowController: NSWindowController {
                                  height: barH)
 
         // Status HUD: the same slot as the volume HUD, centered over the same rail.
-        positionStatusHUD(over: transport.frame, slotY: barY, containerHeight: b.height)
+        positionStatusHUD(over: stage, slotY: barY, containerHeight: b.height)
 
         // Audio sync HUD: stacked directly above the volume HUD so the two never overlap
         // if both happen to be visible at once.
         let delayBarW = AudioDelayBarView.preferredSize.width
         let delayBarH = AudioDelayBarView.preferredSize.height
-        let centeredDelayBarX = transport.frame.midX - delayBarW / 2
+        let centeredDelayBarX = stage.midX - delayBarW / 2
         let delayBarX = min(
-            max(transport.frame.minX, centeredDelayBarX),
-            max(transport.frame.minX, transport.frame.maxX - delayBarW)
+            max(stage.minX, centeredDelayBarX),
+            max(stage.minX, stage.maxX - delayBarW)
         )
         let desiredDelayBarY = barY + barH + HUDStackMetrics.gap
         let delayBarY = min(max(0, desiredDelayBarY), max(0, b.height - delayBarH - 12))
@@ -1242,12 +1263,13 @@ class PlayerWindowController: NSWindowController {
         // Image display view always matches videoSurface — covers both fullscreen and windowed.
         imageDisplayView?.frame = videoSurface.frame
 
-        let recoveryWidth = min(640, max(0, transport.frame.width - 32))
+        // The recovery card keeps its left anchor (16 in); only its width cap follows the open stage.
+        let recoveryWidth = min(640, max(0, stage.width - 32))
         let preferredRecoveryHeight = intakeRecoveryView.preferredHeight(for: recoveryWidth)
         let availableRecoveryHeight = max(120, transport.frame.height - 112)
         let recoveryHeight = min(preferredRecoveryHeight, availableRecoveryHeight)
         intakeRecoveryView.frame = NSRect(
-            x: 16,
+            x: stage.minX + 16,
             y: transport.unifiedBottomRailHeight + 12,
             width: recoveryWidth,
             height: recoveryHeight
@@ -1260,13 +1282,120 @@ class PlayerWindowController: NSWindowController {
         positionDropZone()
     }
 
+    // MARK: - Fullscreen queue card (§10.9)
+    //
+    // `isQueuePageOpen` is the only open state. In stable fullscreen the open queue shows as a card over the
+    // video; in every other layout mode it is the side panel. The video, transport and rail keep their frames.
+
+    /// The safe content area: below the camera housing on notched displays, the full bounds elsewhere.
+    private func queueCardSafeArea(in cv: NSView) -> NSRect {
+        let safe = cv.safeAreaRect
+        return safe.width > 0 && safe.height > 0 ? safe : cv.bounds
+    }
+
+    /// The frame the stage overlays center in and cap their width to. While the card shows it is the open
+    /// stage left of the card: the horizontal span comes from the stage and the vertical span stays `frame`'s,
+    /// so each overlay keeps its height. Otherwise it is `frame` itself (no glide: callers lay out at once).
+    private func stageFrame(default frame: NSRect) -> NSRect {
+        guard isQueueCardShown, let cv = window?.contentView else { return frame }
+        let stage = DWBMetrics.queueCardOpenStage(in: queueCardSafeArea(in: cv))
+        return NSRect(x: stage.minX, y: frame.minY, width: stage.width, height: frame.height)
+    }
+
+    /// Stable-fullscreen placement of the one Queue Page: the card when open, nothing when closed.
+    private func layoutQueueCard(in cv: NSView) {
+        switch QueuePanelPresentation.resolve(isOpen: isQueuePageOpen, isStableFullscreen: true) {
+        case .card:
+            let frame = DWBMetrics.queueCardFrame(in: queueCardSafeArea(in: cv))
+            queuePage.isCardPresentation = true
+            queuePage.frame = frame
+            queueCardShadowView.frame = frame
+            setQueueCardShown(true)
+        case .hidden, .sidePanel:
+            setQueueCardShown(false)
+            // A closing card keeps its frame until the fade ends.
+            if !isQueueCardShown && !isQueueCardFadeRunning {
+                queuePage.isHidden = true
+                queueCardShadowView.isHidden = true
+            }
+        }
+    }
+
+    /// Opens or closes the card with the §10.9 fade: opacity only, 0.18 s ease-out, instant under Reduce Motion.
+    /// Stage overlays take their new position at once, in the layout pass that follows.
+    private func setQueueCardShown(_ shown: Bool) {
+        guard shown != isQueueCardShown else { return }
+        let resumesFadeOut = isQueueCardFadeRunning   // reopened while a close fade runs: fade in from where it is
+        isQueueCardShown = shown
+        queueCardFadeGeneration += 1
+        let generation = queueCardFadeGeneration
+        let views: [NSView] = [queueCardShadowView, queuePage]
+        let target: CGFloat = shown ? 1 : 0
+        if shown {
+            if !resumesFadeOut { views.forEach { $0.alphaValue = 0 } }
+            views.forEach { $0.isHidden = false }
+        }
+        let finish = { [weak self] in
+            guard let self, generation == self.queueCardFadeGeneration else { return }
+            self.isQueueCardFadeRunning = false
+            if !shown {
+                views.forEach { $0.isHidden = true; $0.alphaValue = 1 }
+            }
+        }
+        let duration = DWBAppearance.shared.duration(DWBMotion.queueCard)
+        if duration > 0 {
+            isQueueCardFadeRunning = true
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = duration
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                views.forEach { $0.animator().alphaValue = target }
+            }, completionHandler: finish)
+        } else {
+            isQueueCardFadeRunning = false
+            views.forEach { $0.alphaValue = target }
+            finish()
+        }
+        if let cv = window?.contentView {
+            let width = DWBMetrics.queueCardOpenStage(in: queueCardSafeArea(in: cv)).width
+            videoTitleOverlay.updateAvailableWidth(shown ? width : videoSurface.frame.width)
+        }
+    }
+
+    /// Windowed and exit-settling layouts never show the card. Drops it at once, with no fade, and returns
+    /// the Queue Page to the side-panel form. Does nothing when the card was never shown.
+    private func leaveQueueCardLayout() {
+        guard isQueueCardShown || isQueueCardFadeRunning || queuePage.isCardPresentation else { return }
+        isQueueCardShown = false
+        isQueueCardFadeRunning = false
+        queueCardFadeGeneration += 1
+        let views: [NSView] = [queueCardShadowView, queuePage]
+        // A zero-length animation group stops a fade that is still running.
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0
+            views.forEach { $0.animator().alphaValue = 1 }
+        }
+        views.forEach { $0.alphaValue = 1 }
+        queueCardShadowView.isHidden = true
+        queuePage.isCardPresentation = false
+    }
+
+    /// When the fullscreen exit starts the card is removed at once; the side panel appears with the
+    /// windowed layout that the exit-animation resize callbacks apply.
+    private func removeQueueCardForFullscreenExit() {
+        let wasCard = isQueueCardShown || isQueueCardFadeRunning || queuePage.isCardPresentation
+        leaveQueueCardLayout()
+        if wasCard { queuePage.isHidden = true }
+    }
+
     // MARK: - Video title overlay
 
     /// Show a transient title message at the top-center of the player area.
     /// Restarts the hold when called again so rapid track changes
     /// don't stack multiple hide timers.
     func showVideoTitleOverlay(title: String, duration: TimeInterval = 5.0) {
-        let availableWidth = videoSurface?.frame.width ?? window?.contentView?.bounds.width ?? 800
+        let availableWidth = isQueueCardShown
+            ? stageFrame(default: videoSurface?.frame ?? .zero).width
+            : (videoSurface?.frame.width ?? window?.contentView?.bounds.width ?? 800)
         videoTitleOverlay.configure(title: title, videoWidth: availableWidth)
         positionVideoTitleOverlay()
         videoTitleOverlay.present(hold: duration)
@@ -1274,7 +1403,7 @@ class PlayerWindowController: NSWindowController {
 
     private func positionVideoTitleOverlay() {
         guard videoTitleOverlay.superview != nil else { return }
-        let videoFrame = videoSurface?.frame ?? .zero
+        let videoFrame = stageFrame(default: videoSurface?.frame ?? .zero)
         guard videoFrame.width > 0, videoFrame.height > 0 else { return }
         let overlayH = videoTitleOverlay.preferredHeight
         let overlayW = videoTitleOverlay.preferredWidth
@@ -1290,7 +1419,7 @@ class PlayerWindowController: NSWindowController {
 
     private func positionFailureMessage() {
         guard failureMessageView.superview != nil else { return }
-        let videoFrame = videoSurface?.frame ?? .zero
+        let videoFrame = stageFrame(default: videoSurface?.frame ?? .zero)
         guard videoFrame.width > 0, videoFrame.height > 0 else { return }
         let width = failureMessageView.preferredWidth(maxWidth: videoFrame.width - 32)
         failureMessageView.frame = NSRect(
@@ -1314,7 +1443,7 @@ class PlayerWindowController: NSWindowController {
     private func repositionStatusHUD() {
         guard let cv = window?.contentView else { return }
         let railTop = transport.frame.minY + transport.unifiedBottomRailHeight
-        positionStatusHUD(over: transport.frame,
+        positionStatusHUD(over: stageFrame(default: transport.frame),
                           slotY: railTop + HUDStackMetrics.bottomOffsetAboveRail,
                           containerHeight: cv.bounds.height)
     }
@@ -1338,7 +1467,7 @@ class PlayerWindowController: NSWindowController {
 
     private func positionUndoToast() {
         guard undoToastView.superview != nil else { return }
-        let videoFrame = videoSurface?.frame ?? .zero
+        let videoFrame = stageFrame(default: videoSurface?.frame ?? .zero)
         guard videoFrame.width > 0, videoFrame.height > 0 else { return }
         let width = undoToastView.preferredWidth(maxWidth: videoFrame.width - 32)
         undoToastView.frame = NSRect(
@@ -1351,7 +1480,7 @@ class PlayerWindowController: NSWindowController {
 
     private func positionDropZone() {
         guard dropZoneOverlay.superview != nil else { return }
-        let videoFrame = videoSurface?.frame ?? .zero
+        let videoFrame = stageFrame(default: videoSurface?.frame ?? .zero)
         dropZoneOverlay.frame = videoFrame.insetBy(dx: DropZoneCopy.inset, dy: DropZoneCopy.inset)
     }
 
@@ -1883,7 +2012,30 @@ class PlayerWindowController: NSWindowController {
             refreshQueuePageNow()
         }
         layoutPlayerViews()
+        if isQueuePageOpen {
+            applyQueueOpenRule()
+        }
         transport.update()
+    }
+
+    /// Runs the queue-open rule. Every route that takes the queue from closed to open calls this
+    /// once the items are current and the panel has its frame. Moving an open queue between the
+    /// side panel and the fullscreen card is not an open.
+    private func applyQueueOpenRule(afterUserStop: Bool = false) {
+        // After Stop there is no current item, whatever VLC still reports while its stop runs.
+        queuePage.applyOpenRule(hasCurrentItem: !afterUserStop && hasPlayingOrPausedItem)
+    }
+
+    /// An item that is loaded and playing, or loaded and paused, read from existing state. An image
+    /// or GIF is on screen only while it plays or is paused. A stopped, ended, failed or opening
+    /// video does not count. VLCKit can report `.buffering` or `.esAdded` for a video that is
+    /// playing or paused, so those count as well.
+    private var hasPlayingOrPausedItem: Bool {
+        QueueOpenRule.hasCurrentItem(
+            currentDisplayIndex: currentDisplayIndex,
+            isImageOnScreen: currentItemIsImage,
+            isVideoPlaying: player.isPlaying,
+            isVideoPausedOrBuffering: [VLCMediaPlayerState.paused, .buffering, .esAdded].contains(player.state))
     }
 
     // MARK: - Queue Page width (drag resize)
@@ -3295,9 +3447,13 @@ class PlayerWindowController: NSWindowController {
     }
 
     private func openQueuePageAfterUserStop() {
+        let wasClosed = !isQueuePageOpen
         isQueuePageOpen = true
         refreshQueuePageNow()
         layoutPlayerViews()
+        if wasClosed {
+            applyQueueOpenRule(afterUserStop: true)
+        }
         transport.update()
     }
 
@@ -5062,6 +5218,7 @@ extension PlayerWindowController: NSWindowDelegate {
         // but layoutMode now returns .exitingFullscreenSettling, so layoutPlayerViews()
         // applies windowed-baseline geometry instead of fullscreen HUD geometry.
         isExitingFullscreen = true
+        removeQueueCardForFullscreenExit()
         applyWindowOpacity(reason: "fullscreen-will-exit", force: true)
         DebugConsoleController.log("window", "exitFullscreen")
         logChromeState("windowWillExitFullScreen")

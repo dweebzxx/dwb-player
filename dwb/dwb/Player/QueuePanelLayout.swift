@@ -20,6 +20,27 @@ enum QueuePanelLayout {
     }
 }
 
+// MARK: - Presentation (§10.9)
+
+/// How the one queue panel shows: not at all, as the windowed side panel, or as the fullscreen card.
+/// `isOpen` is the only open state; the layout mode only decides the form.
+enum QueuePanelPresentation: Equatable {
+    case hidden, sidePanel, card
+
+    static func resolve(isOpen: Bool, isStableFullscreen: Bool) -> QueuePanelPresentation {
+        guard isOpen else { return .hidden }
+        return isStableFullscreen ? .card : .sidePanel
+    }
+}
+
+/// Esc in the queue search field (§10.9). In the fullscreen card, a field that has text takes the
+/// first Esc to clear it; every other case leaves Esc to the window (fullscreen exit, or as today).
+enum QueueSearchEscapeRule {
+    static func clearsSearchFirst(isCardPresentation: Bool, searchText: String) -> Bool {
+        isCardPresentation && !searchText.isEmpty
+    }
+}
+
 // MARK: - Header (§10.2)
 
 /// One 52 pt row at every width: search field, sort, bookmark filter, close. Frames are in the

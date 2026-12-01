@@ -95,6 +95,9 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
     /// True while the user has scrolled upward into the PREVIOUS history area.
     /// Suppresses auto-follow until they scroll back down past NOW PLAYING.
     private var userIsReviewingHistory = false
+    /// The selection that opening the queue made, while it is still the app's: nil once the user
+    /// picks a row or a different item is current. `row` is its visible row.
+    private var openSelection: (url: URL, row: Int)?
     private var totalDurationText = MediaFileSupport.formatClockDuration(0)
     private var bookmarkFilterEnabled = false
     private let sharedEdgeDivider = QueueSharedEdgeDividerView(frame: .zero)
@@ -102,6 +105,26 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
     /// True while this window has a marker rename it can still undo. Set by the window controller.
     var isUndoAvailable: Bool = false {
         didSet { needsLayout = true }
+    }
+
+    /// True while the panel shows as the fullscreen card (§10.9): radius 10, the contents clip to it, a 1 pt edge
+    /// all around (drawn inside the radius), and no leading-edge line. The window controller sets it; the
+    /// content and the layout are the side panel's. The 1 pt column the side panel gives its leading edge sits
+    /// under the card's own edge.
+    var isCardPresentation = false {
+        didSet {
+            guard isCardPresentation != oldValue else { return }
+            applyPresentationStyle()
+        }
+    }
+
+    private func applyPresentationStyle() {
+        sharedEdgeDivider.isHidden = isCardPresentation
+        guard let layer else { return }
+        layer.cornerRadius = isCardPresentation ? DWBMetrics.queueCardRadius : 0
+        layer.masksToBounds = isCardPresentation
+        layer.borderWidth = isCardPresentation ? DWBMetrics.queueCardEdge : 0
+        layer.borderColor = DWBAppearance.shared.border.cgColor
     }
 
     func update(items: [Item], currentIndex: Int, sortMode: QueueSortMode, totalDurationText: String) {
@@ -134,6 +157,60 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: targetY))
         scrollView.reflectScrolledClipView(scrollView.contentView)
         userIsReviewingHistory = false
+    }
+
+    // MARK: - Queue open
+
+    /// The queue just went from closed to open: the playing or paused item's section title (or the
+    /// item, when it has none) goes to the top of the list and its row becomes the only selection.
+    /// Keyboard focus does not move. Call after `update` and after the panel has its new frame.
+    func applyOpenRule(hasCurrentItem: Bool) {
+        let itemRow = visibleRow(forDisplayIndex: currentDisplayIndex)
+        let hasTitleRowAbove = itemRow.map { row in
+            guard row > 0, case .section = visibleRows[row - 1] else { return false }
+            return true
+        } ?? false
+        guard case let .reveal(scrollRow, selectRow) = QueueOpenRule.outcome(hasCurrentItem: hasCurrentItem,
+                                                                            currentItemRow: itemRow,
+                                                                            hasTitleRowAbove: hasTitleRowAbove),
+              let url = visibleItem(at: selectRow)?.url else { return }
+        // The list height and the row rects are final only once the panel has laid out at its new frame.
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        tableView.tile()
+        tableView.selectRowIndexes(IndexSet(integer: selectRow), byExtendingSelection: false)
+        openSelection = (url, selectRow)
+        let clipView = scrollView.contentView
+        var target = clipView.bounds
+        target.origin = NSPoint(x: 0, y: tableView.rect(ofRow: scrollRow).minY)
+        // Constrained, so the end of the queue scrolls as far as it can and no further.
+        clipView.scroll(to: clipView.constrainBoundsRect(target).origin)
+        scrollView.reflectScrolledClipView(clipView)
+        userIsReviewingHistory = false
+    }
+
+    /// After a reload: the selection that opening the queue made stays on the current item and goes
+    /// when a different item is current. It is found by the current row, not by URL, because a
+    /// queue may hold one file twice.
+    private func settleOpenSelection(_ opened: (url: URL, row: Int), isSelectionUnchanged: Bool) {
+        openSelection = nil
+        let currentURL = items.indices.contains(currentDisplayIndex) ? items[currentDisplayIndex].url : nil
+        switch QueueOpenRule.openSelectionOutcome(isSelectionUnchanged: isSelectionUnchanged,
+                                                  openedURL: opened.url,
+                                                  currentURL: currentURL) {
+        case .leaveToUser:
+            break
+        case .clear:
+            tableView.deselectAll(nil)
+        case .keep:
+            // A search or the bookmark filter can hide the item; its selection then goes, as any does.
+            guard let row = visibleRow(forDisplayIndex: currentDisplayIndex) else {
+                tableView.deselectAll(nil)
+                return
+            }
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            openSelection = (opened.url, row)
+        }
     }
 
     // MARK: - Subviews
@@ -482,8 +559,14 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
         // Wire up keyboard-delete handler so Delete/Backspace on a selected row
         // removes that item.  Re-selecting the appropriate row is handled after
         // the table reloads (see QueuePageTableView.keyDown).
+        tableView.rowPickedHandler = { [weak self] in
+            self?.openSelection = nil
+        }
         tableView.deleteRowsHandler = { [weak self] indices in
             guard let self = self else { return }
+            // A delete from the focused list is the user's own use of the row, so the row
+            // selected after it stays.
+            self.openSelection = nil
             self.pendingSelectionAnchorRow = indices.min()
             let projection = self.visibleRows.map { row -> QueueDisplayProjection.Row in
                 if let displayIndex = row.displayIndex { return .item(displayIndex: displayIndex) }
@@ -1000,6 +1083,9 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
             bookmarkFilterEnabled: bookmarkFilterEnabled
         )
         updateTotalDurationLabel()
+        // Read before the reload: the table still holds the selection over the old rows.
+        let opened = openSelection
+        let isOpenSelectionUnchanged = opened.map { tableView.selectedRowIndexes == IndexSet(integer: $0.row) } ?? false
         tableView.reloadData()
         if !selectedURLs.isEmpty {
             let remapped = IndexSet(visibleRows.indices.filter { row in
@@ -1023,6 +1109,9 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
             }
         }
         pendingSelectionAnchorRow = nil
+        if let opened {
+            settleOpenSelection(opened, isSelectionUnchanged: isOpenSelectionUnchanged)
+        }
         updateEmptyState()
         needsLayout = true
     }
@@ -1126,6 +1215,7 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
     private func applyAppearance() {
         let appearance = DWBAppearance.shared
         sharedEdgeDivider.layer?.backgroundColor = appearance.border.cgColor
+        layer?.borderColor = appearance.border.cgColor   // the card edge: borderStrong under Increase Contrast
         totalLabel.textColor = appearance.textSecondary
         emptyStateDetailLabel.textColor = appearance.textTertiary
         applyEmptyStateCircleAppearance()
@@ -1321,6 +1411,18 @@ final class QueuePageView: NSView, NSSearchFieldDelegate {
         searchFieldChanged()
     }
 
+    /// Esc in the search field. Only the fullscreen card takes it, and only while the field has text:
+    /// it clears the text, as the clear button does, and the window stays in fullscreen. Returning false
+    /// leaves Esc to the responder chain exactly as before, so the windowed panel is unchanged.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard (control as? NSSearchField) === searchField,
+              commandSelector == #selector(NSResponder.cancelOperation(_:)),
+              QueueSearchEscapeRule.clearsSearchFirst(isCardPresentation: isCardPresentation,
+                                                      searchText: searchField.stringValue) else { return false }
+        clearSearchTapped()
+        return true
+    }
+
     func controlTextDidBeginEditing(_ obj: Notification) {
         guard (obj.object as? NSSearchField) === searchField else { return }
         searchFieldView.setFocused(true)
@@ -1440,6 +1542,8 @@ final class QueuePageTableView: NSTableView {
     var deleteRowsHandler: (([Int]) -> Void)?
     /// Called for the primary prefix, secondary prefix or rename key (default `N`, `M`, `R`) while the table is focused.
     var prefixKeyHandler: ((PrefixKeyRouting.Action) -> Void)?
+    /// Called when the user clicks or right-clicks a row, even one that is already selected.
+    var rowPickedHandler: (() -> Void)?
     /// Called when a drag over the table exits or ends, so the drop line can go.
     var onDragEnded: (() -> Void)?
 
@@ -1456,10 +1560,12 @@ final class QueuePageTableView: NSTableView {
     // and before the action fires on mouseUp. Without this, selectionHighlightStyle = .none
     // means the system never automatically selects, and the visual update can lag or miss.
     override func mouseDown(with event: NSEvent) {
-        if event.modifierFlags.intersection([.command, .shift, .option]).isEmpty {
-            let point = convert(event.locationInWindow, from: nil)
-            let r = row(at: point)
-            if r >= 0 { selectRowIndexes(IndexSet(integer: r), byExtendingSelection: false) }
+        let clickedRow = row(at: convert(event.locationInWindow, from: nil))
+        if clickedRow >= 0 {
+            rowPickedHandler?()
+            if event.modifierFlags.intersection([.command, .shift, .option]).isEmpty {
+                selectRowIndexes(IndexSet(integer: clickedRow), byExtendingSelection: false)
+            }
         }
         super.mouseDown(with: event)
     }
@@ -1468,6 +1574,7 @@ final class QueuePageTableView: NSTableView {
         let point = convert(event.locationInWindow, from: nil)
         let row = row(at: point)
         guard row >= 0 else { return nil }
+        rowPickedHandler?()
         if !selectedRowIndexes.contains(row) {
             selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }

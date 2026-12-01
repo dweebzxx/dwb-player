@@ -258,6 +258,40 @@ final class QueueHeaderButton: QueueControlButton {
     }
 }
 
+// MARK: - Fullscreen card shadow (§10.9)
+
+/// The card's shadow, one view behind the Queue Page. The Queue Page itself clips to the card's radius, so it
+/// cannot cast the shadow. This view is the card's rounded shape in the surface color with the popover shadow
+/// (black 0.50, blur 32, 12 down). It never takes a click.
+final class QueueCardShadowView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        guard let layer else { return }
+        layer.backgroundColor = DWBColor.surface.cgColor
+        layer.cornerRadius = DWBMetrics.queueCardRadius
+        layer.shadowColor = NSColor.black.cgColor
+        layer.shadowOpacity = Float(DWBMetrics.queueCardShadowAlpha)
+        // CSS blur 32 is a Gaussian with sigma 16; AppKit's shadowRadius is the sigma. Down is negative y.
+        layer.shadowRadius = DWBMetrics.queueCardShadowBlur / 2
+        layer.shadowOffset = CGSize(width: 0, height: -DWBMetrics.queueCardShadowOffsetY)
+        isHidden = true
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError("programmatic only") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        layer?.shadowPath = CGPath(roundedRect: bounds,
+                                   cornerWidth: DWBMetrics.queueCardRadius,
+                                   cornerHeight: DWBMetrics.queueCardRadius,
+                                   transform: nil)
+    }
+}
+
 // MARK: - Search field (§10.2)
 
 /// An `NSSearchField` with no system search or cancel glyph: the Queue Page draws its own magnifier
