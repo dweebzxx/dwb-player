@@ -74,13 +74,15 @@ enum DWBMetrics {
     // Queue panel (active look, 2026-11-11) — tokens-and-specs §10. Colors come from DWBColor / DWBTheme; no new color tokens.
     // Panel (§10.1): surface, 1pt border leading edge, list padding 0 / 6 / 12. Compact below queueCompactBelow.
     static let queuePanelMinWidth: CGFloat = 200, queueCompactBelow: CGFloat = 390
-    // Default (= maximum) width, the apps' current resize rule. player: max(260, 45%); skim and grid: 31% clamped to 280–360.
+    // Width, the apps' resize rule. player: default max(200, 22.5%), maximum max(260, 45%).
+    // skim and grid: 31% clamped to 280–360, both the default and the maximum.
     static let queuePanelPlayerFraction: CGFloat = 0.45, queuePanelPlayerFloor: CGFloat = 260
+    static let queuePanelPlayerDefaultFraction: CGFloat = 0.225   // the player default's floor is queuePanelMinWidth
     static let queuePanelSkimGridFraction: CGFloat = 0.31, queuePanelSkimGridFloor: CGFloat = 280, queuePanelSkimGridCeiling: CGFloat = 360
     static let queuePanelSnapTolerance: CGFloat = 0.5
     static let queueListSidePadding: CGFloat = 6, queueListBottomPadding: CGFloat = 12
     static let queueDividerHitWidth: CGFloat = 8 /* 4 each side */, queueDividerLine: CGFloat = 2, queueDividerLineAlpha: CGFloat = 0.7, queueDividerKeyStep: CGFloat = 10
-    /// Default and maximum queue width for a window content width (§10.1). `isPlayer` false = skim / grid.
+    /// Maximum queue width for a window content width (§10.1). `isPlayer` false = skim / grid, where it is also the default.
     static func queuePanelMaxWidth(contentWidth: CGFloat, isPlayer: Bool) -> CGFloat {
         isPlayer ? max(queuePanelPlayerFloor, contentWidth * queuePanelPlayerFraction)
                  : min(queuePanelSkimGridCeiling, max(queuePanelSkimGridFloor, contentWidth * queuePanelSkimGridFraction))

@@ -18,7 +18,7 @@ dwb player is a native Swift/AppKit media player for macOS 13 and newer, built f
 
 It is local-only: no streaming, cloud sync, telemetry, transcoding, or media-library management.
 
-> **Current version:** v1.5.3 (build 131). See [CHANGELOG.md](CHANGELOG.md) for what is new.
+> **Source version:** v1.5.7 (build 132). See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Features
 
@@ -32,15 +32,17 @@ It is local-only: no streaming, cloud sync, telemetry, transcoding, or media-lib
 **Queue**
 - A Queue Page with search, bookmark filter, sorting (name, size, duration, or manual drag order), multi-select, and total duration.
 - Play Next, Reveal in Finder, rename, remove, rescan, and Clear Queue.
-- A resizable panel: drag the edge shared with the video; double-click to reset.
+- In windowed mode, the Queue Page is a resizable side panel. It defaults to 22.5% of the window’s content width, with a 200-point minimum. Drag the divider to resize it and double-click to reset it.
+- In fullscreen, the Queue Page opens as a floating card over the video. Use the Queue button on the playback rail to open it.
+- When you open the Queue Page, it scrolls to and selects the playing or paused item if that item is visible under the current search and bookmark filters.
 
 **Prefix rename**
 - Two configurable filename prefixes for videos, images, and GIFs: by default `N` applies the primary, `M` the secondary, and the same key again removes it. Player and Queue Page buttons do the same, and Command-Z undoes the last change.
 - An optional **Advance after prefix** setting plays the next item after a prefix is added.
 
 **Windows and controls**
-- Multiple independent player windows, each with its own VLCKit player, and a Command-4 Four Window Grid.
-- A unified bottom rail that appears when the mouse moves. A Settings gear opens Settings directly when no actions need overflow; otherwise, More opens a dropdown menu with the overflow actions and Settings.
+- Multiple independent player windows, each with its own VLCKit player, and a Command-4 Four Window Grid. Player windows can resize down to 400 points wide.
+- A unified bottom rail that appears when the mouse moves. When enabled actions need more room, More lists them along with Settings. When all enabled actions fit, the Settings gear opens Settings directly.
 - **Picture-in-picture style playback.** Turn on Window > Keep Window On Top for a player window, make it small, and it stays above other windows while you work. The setting is per window, so one window can float while others behave normally. Each window plays its own media, with its own volume, speed, and queue.
 - Hide Title Bar (Complete Video Mode) and optional titlebar auto-hide. Auto-hide is unavailable while the title bar is hidden, in both Settings and the Window menu.
 - A standard Edit menu with Undo, Redo, Cut, Copy, Paste, and Select All for text fields and the rename sheet.
@@ -51,7 +53,7 @@ It is local-only: no streaming, cloud sync, telemetry, transcoding, or media-lib
 - Playback speed, window volume, and window opacity apply to one player window, and Settings names the window it controls. Image duration and GIF loops are typed numbers with steppers.
 - **Customizable keyboard shortcuts.** Settings > Shortcuts lists every shortcut, with a keyboard map and search. Click a key to change or remove it, add more keys to an action, or assign an unassigned action. Keys that conflict with another action, or that cannot be delivered reliably, are refused. Command-X, C, V, A, Z, and Shift-Command-Z stay reserved for text editing.
 - Shortcut changes apply to dwb player only. They update the menus and tooltips, persist across launches, and are cleared by Restore Defaults on the Shortcuts page or by Restore Default Settings on the Advanced page.
-- The Advanced page holds the debug console toggle, Clear All Bookmarks, and Restore Default Settings. About shows the version, license, minimum macOS, and the VLCKit and VLC backend versions.
+- The Advanced page holds the debug console toggle, Clear All Bookmarks, and Restore Default Settings. About shows the app version and build number, license, minimum macOS, and the VLCKit and VLC backend versions.
 
 ## Screenshots
 
@@ -69,7 +71,7 @@ It is local-only: no streaming, cloud sync, telemetry, transcoding, or media-lib
 
 ## Download
 
-Download the app ZIP from the [latest release](https://github.com/dweebzxx/dwb-player/releases/latest), unzip it, and move `dwb player.app` to Applications. The app is not notarized, so macOS blocks the first launch: right-click the app and choose Open, or run `xattr -dr com.apple.quarantine "/Applications/dwb player.app"`.
+Download the app ZIP from the [latest published release](https://github.com/dweebzxx/dwb-player/releases/latest), unzip it, and move `dwb player.app` to Applications. The app is not notarized, so macOS blocks the first launch: right-click the app and choose Open, or run `xattr -dr com.apple.quarantine "/Applications/dwb player.app"`.
 
 ## Build From Source
 
@@ -88,7 +90,7 @@ cd dwb && xcodegen generate --spec project.yml && cd ..
 To create a local ZIP package with a checksum and draft release notes:
 
 ```sh
-./scripts/package-release.sh
+./scripts/package-release.sh --version 1.5.7 --build 132
 ```
 
 ## Release and Signing

@@ -2,6 +2,25 @@
 
 All notable changes to dwb player are recorded here.
 
+## 1.5.7
+
+Build 132.
+
+### Added
+
+- **Fullscreen Queue.** Open the Queue as a floating card over the video. It stays open when the playback rail hides and returns to the side panel when you leave fullscreen.
+
+### Changed
+
+- **Queue opens on the current item.** When you open the Queue, it scrolls to and selects the playing or paused item if it is visible under the current search and bookmark filters. The automatic selection clears when playback moves to a different item. Rows you select yourself stay selected.
+- **Windowed Queue width.** The side panel defaults to 22.5% of the window’s content width, with a 200-point minimum. You can drag it wider and double-click the divider to reset it.
+- **Smaller windows.** The minimum player window width is 400 points, so three windows can fit side by side on a 1280-point-wide display.
+
+### Fixed
+
+- The rail’s **More** menu opens at the correct size. It lists enabled actions that need more room, identifies Endless Shuffle when it is active, and leaves the Settings gear available when there are no overflow actions.
+- **Settings > About** shows the build number from the app bundle.
+
 ## 1.5.3 — 2026-11-17
 
 Build 131.

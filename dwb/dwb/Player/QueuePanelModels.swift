@@ -18,9 +18,15 @@ enum QueuePanelMetrics {
 }
 
 /// Windowed Queue Page width. Pure arithmetic; the player window owns the custom fraction.
-/// The player's own formula (§10.1): max(260, 45% of the content width), at least 200 when dragged.
+/// The player's own rule: it opens at max(200, 22.5% of the content width), and a drag or key
+/// resize goes from 200 up to max(260, 45%).
 enum QueuePanelWidthPolicy {
-    /// The default width, which is also the widest a drag can make the panel.
+    /// The width with no custom fraction: a new window, and after a reset.
+    static func defaultWidth(contentWidth: CGFloat) -> CGFloat {
+        max(DWBMetrics.queuePanelMinWidth, contentWidth * DWBMetrics.queuePanelPlayerDefaultFraction)
+    }
+
+    /// The widest a drag or key resize can make the panel.
     static func maximumWidth(contentWidth: CGFloat) -> CGFloat {
         DWBMetrics.queuePanelMaxWidth(contentWidth: contentWidth, isPlayer: true)
     }
@@ -31,16 +37,18 @@ enum QueuePanelWidthPolicy {
 
     /// The panel width for a content width and an optional custom fraction of it.
     static func width(contentWidth: CGFloat, customFraction: CGFloat?) -> CGFloat {
-        guard let customFraction else { return maximumWidth(contentWidth: contentWidth) }
+        guard let customFraction else { return defaultWidth(contentWidth: contentWidth) }
         return clampedWidth(contentWidth * customFraction, contentWidth: contentWidth)
     }
 
     /// The fraction to store for a dragged edge at `edgeX` (the panel's left edge, from the
-    /// content view's left side), or nil when the clamped width is within the snap tolerance of the maximum.
+    /// content view's left side). A clamped width within the snap tolerance of the maximum is stored
+    /// as the maximum. Nil only when there is no content width.
     static func customFraction(forEdgeX edgeX: CGFloat, contentWidth: CGFloat) -> CGFloat? {
         guard contentWidth > 0 else { return nil }
-        let width = clampedWidth(contentWidth - edgeX, contentWidth: contentWidth)
-        if width >= maximumWidth(contentWidth: contentWidth) - DWBMetrics.queuePanelSnapTolerance { return nil }
+        let maximum = maximumWidth(contentWidth: contentWidth)
+        var width = clampedWidth(contentWidth - edgeX, contentWidth: contentWidth)
+        if width >= maximum - DWBMetrics.queuePanelSnapTolerance { width = maximum }
         return width / contentWidth
     }
 
